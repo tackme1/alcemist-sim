@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type EquipItem, type CategoryEquipMap, WEAPON_DATA, HEAD_DATA, BODY_DATA, FOOT_DATA, ACCESSORY_DATA, ENHANCE_TABLES } from './EquipData';
+import { type EquipItem, type CategoryEquipMap,type StatKey, WEAPON_DATA, HEAD_DATA, BODY_DATA, FOOT_DATA, ACCESSORY_DATA, ENHANCE_TABLES } from './EquipData';
 type EquipSlotProps = {
   label: string;
   slotData: CategoryEquipMap;
@@ -52,6 +52,20 @@ function EquipSlot({label,slotData,onSelect }: EquipSlotProps){
     onSelect({ item: currentItem, enhance: newEnhance });
   }
 
+  const currentItem = currentList.find((item) => item.id === equipId);
+  const slotCoP = 
+    currentItem?.pattern && ENHANCE_TABLES[currentItem.pattern]
+      ? (ENHANCE_TABLES[currentItem.pattern][enhance] ?? 0)
+      : 0;
+  const commonVal = 2** enhance;
+  const uniqueTotal = slotCoP-commonVal*6;
+
+  const slotStatTexts = STAT_KEYS.map((key)=>{
+    const ratio = currentItem?.ratios?.[key] ?? 0;
+    const val = Math.round(commonVal+uniqueTotal*(ratio/100));
+    return val > 0? `${key}+${val.toLocaleString()}`:null;
+  }).filter(Boolean);
+
   return (
     <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
       <span style={{width: '120px'}}>{label}:</span>
@@ -83,9 +97,18 @@ function EquipSlot({label,slotData,onSelect }: EquipSlotProps){
           ))
         )}
       </select>
+      <span style={{marginLeft: '8px', color: '#555', fontSize: '14px'}}>
+        {isNone ? '': `戦闘力: ${slotCoP.toLocaleString()}`}
+      </span>
+      <span style={{marginLeft:'12px',color:'#2e7d32',fontSize:'13px'}}>
+        {isNone?'':slotStatTexts.join(' / ')}
+      </span>
     </div>
   );
 };
+
+const STAT_KEYS: StatKey[] = ['STR','DEX','AGI','INT','VIT','LUK'];
+
 export default function App() {
   const [rightHand, setRightHand] = useState<SelectedEquip>({ item:WEAPON_DATA.none[0], enhance: 0});
   const [leftHand, setLeftHand]   = useState<SelectedEquip>({ item:WEAPON_DATA.none[0], enhance: 0});
@@ -109,6 +132,26 @@ export default function App() {
 
   const totalCoP = allEquips.reduce((sum, slot) => sum + getEquipCoP(slot), 0);
 
+  const getEquipStsts = (slot:SelectedEquip): Record<StatKey, number> => {
+    const result: Record<StatKey, number>={STR:0,DEX:0,AGI:0,INT:0,VIT:0,LUK:0};
+    if(!slot.item.pattern) return result;
+    const cop = getEquipCoP(slot);
+    const commonVal = 2**slot.enhance;
+    const uniqueTotal = cop-commonVal*6;
+
+    STAT_KEYS.forEach((key) => {
+      const stats = slot.item.ratios?.[key] ?? 0;
+      const uniqueVal = uniqueTotal*(stats/100);
+      result[key] = Math.round(commonVal+uniqueVal);
+    });
+    return result;
+  };
+  const totalStats = STAT_KEYS.reduce((acc, key) =>{
+    const sum = allEquips.reduce((s,slot)=>s+getEquipStsts(slot)[key],0);
+    acc[key]=sum;
+    return acc;
+  }, {STR:0,DEX:0,AGI:0,INT:0,VIT:0,LUK:0} as Record<StatKey,number>);
+
   return (
     <div style={{padding: '20px', fontFamily: 'sans-serif'}}>
       <h2>装備ステータスシミュレーター</h2>
@@ -125,6 +168,14 @@ export default function App() {
       <div style={{padding: '16px', backgroundColor: '#f5f5f5', borderRadius: '8px'}}>
         <h3>装備の戦闘力</h3>
         <p>{totalCoP}</p>
+        <h3>装備のステータス補正</h3>
+        <div style={{display:'flex',gap:'16px',flexWrap:'warp',justifyContent:'center'}}>
+          {STAT_KEYS.map((key)=>(
+            <div key={key}>
+              <strong>{key}</strong>+{totalStats[key].toLocaleString()}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
